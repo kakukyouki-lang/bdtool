@@ -1,0 +1,1541 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>背调访谈 · 录音分析工具</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap');
+
+:root {
+  --bg: #0f1117;
+  --bg2: #161b27;
+  --bg3: #1e2535;
+  --bg4: #252d3d;
+  --border: #2e3a52;
+  --border-bright: #3d4f6e;
+  --text: #e2e8f0;
+  --text-dim: #8896b0;
+  --text-faint: #4a5568;
+  --accent: #3b82f6;
+  --accent-glow: rgba(59,130,246,0.15);
+  --accent2: #10b981;
+  --accent2-glow: rgba(16,185,129,0.12);
+  --warn: #f59e0b;
+  --red: #ef4444;
+  --speaker-a: #60a5fa;
+  --speaker-b: #34d399;
+  --radius: 8px;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'Noto Sans SC', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── TOP BAR ── */
+.topbar {
+  height: 52px;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  gap: 16px;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.topbar-logo {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.topbar-logo .dot-r { width:8px;height:8px;border-radius:50%;background:var(--red);animation:pulse 2s infinite; }
+.topbar-logo .dot-g { width:8px;height:8px;border-radius:50%;background:var(--accent2); }
+@keyframes pulse { 0%,100%{opacity:1}50%{opacity:0.4} }
+
+.topbar-divider { width:1px; height:20px; background:var(--border); }
+
+.api-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.api-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.api-label {
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  font-family: 'DM Mono', monospace;
+}
+
+.api-input {
+  width: 200px;
+  padding: 5px 10px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--text);
+  font-size: 11px;
+  font-family: 'DM Mono', monospace;
+  transition: border-color 0.2s;
+}
+.api-input:focus { outline: none; border-color: var(--accent); }
+.api-input::placeholder { color: var(--text-faint); }
+
+.settings-btn {
+  margin-left: auto;
+  padding: 5px 12px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-family: 'Noto Sans SC', sans-serif;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.settings-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── MAIN ── */
+.main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1px 420px;
+  overflow: hidden;
+}
+
+.divider-v {
+  background: var(--border);
+}
+
+/* ── LEFT PANEL ── */
+.left-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panel-head {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.panel-head-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-dim);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.panel-head-title::before {
+  content: '';
+  width: 3px;
+  height: 12px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+/* Upload area */
+.upload-area {
+  flex-shrink: 0;
+  margin: 16px;
+  border: 1px dashed var(--border-bright);
+  border-radius: var(--radius);
+  padding: 28px 20px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  position: relative;
+  background: var(--bg2);
+}
+
+.upload-area:hover, .upload-area.dragging {
+  border-color: var(--accent);
+  background: var(--accent-glow);
+}
+
+.upload-area input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+
+.upload-icon { font-size: 28px; margin-bottom: 8px; }
+
+.upload-area h3 {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.upload-area p {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+/* Controls */
+.controls {
+  padding: 0 16px 14px;
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.transcribe-btn {
+  flex: 1;
+  padding: 10px;
+  background: var(--accent);
+  border: none;
+  border-radius: var(--radius);
+  color: white;
+  font-size: 13px;
+  font-family: 'Noto Sans SC', sans-serif;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  letter-spacing: 1px;
+}
+.transcribe-btn:hover:not(:disabled) { background: #2563eb; box-shadow: 0 0 20px rgba(59,130,246,0.4); }
+.transcribe-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.edit-btn {
+  padding: 10px 14px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-dim);
+  font-size: 12px;
+  font-family: 'Noto Sans SC', sans-serif;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+.edit-btn:hover { border-color: var(--border-bright); color: var(--text); }
+
+/* Transcript */
+.transcript-wrap {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 16px 16px;
+}
+
+.transcript-wrap::-webkit-scrollbar { width: 4px; }
+.transcript-wrap::-webkit-scrollbar-track { background: transparent; }
+.transcript-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* Empty transcript */
+.transcript-empty {
+  height: 200px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+  gap: 8px;
+}
+.transcript-empty span { font-size: 32px; }
+.transcript-empty p { font-size: 12px; letter-spacing: 0.5px; }
+
+/* Loading */
+.transcript-loading {
+  display: none;
+  padding: 30px;
+  text-align: center;
+}
+
+.loading-bar-wrap {
+  width: 100%;
+  height: 3px;
+  background: var(--bg4);
+  border-radius: 2px;
+  overflow: hidden;
+  margin: 16px 0 8px;
+}
+
+.loading-bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  border-radius: 2px;
+  animation: loadingAnim 2s ease-in-out infinite;
+}
+
+@keyframes loadingAnim {
+  0% { width: 0%; margin-left: 0; }
+  50% { width: 70%; margin-left: 15%; }
+  100% { width: 0%; margin-left: 100%; }
+}
+
+.loading-tip { font-size: 12px; color: var(--text-dim); }
+
+/* Speaker bubbles */
+.transcript-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.utterance {
+  display: flex;
+  gap: 10px;
+  padding: 6px 0;
+  animation: fadeUp 0.3s ease forwards;
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+@keyframes fadeUp { to { opacity:1; transform:translateY(0); } }
+
+.speaker-tag {
+  flex-shrink: 0;
+  width: 58px;
+  padding-top: 2px;
+  text-align: right;
+}
+
+.speaker-name {
+  display: inline-block;
+  font-size: 10px;
+  font-family: 'DM Mono', monospace;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+.speaker-A .speaker-name { background: rgba(96,165,250,0.15); color: var(--speaker-a); }
+.speaker-B .speaker-name { background: rgba(52,211,153,0.12); color: var(--speaker-b); }
+
+.utterance-text {
+  flex: 1;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--text);
+  padding: 2px 0;
+}
+
+.utterance-time {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: var(--text-faint);
+  font-family: 'DM Mono', monospace;
+  padding-top: 4px;
+}
+
+/* Text edit mode */
+.transcript-textarea {
+  width: 100%;
+  min-height: 300px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  color: var(--text);
+  font-size: 13px;
+  font-family: 'Noto Sans SC', sans-serif;
+  line-height: 1.75;
+  resize: vertical;
+  display: none;
+}
+.transcript-textarea:focus { outline: none; border-color: var(--accent); }
+
+/* ── RIGHT PANEL ── */
+.right-panel {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg2);
+  overflow: hidden;
+}
+
+/* Prompt tabs */
+.prompt-tabs {
+  flex-shrink: 0;
+  padding: 10px 16px 0;
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.prompt-tabs::-webkit-scrollbar { height: 0; }
+
+.ptab {
+  padding: 7px 14px;
+  border-radius: 6px 6px 0 0;
+  font-size: 12px;
+  font-family: 'Noto Sans SC', sans-serif;
+  cursor: pointer;
+  color: var(--text-dim);
+  border: 1px solid transparent;
+  border-bottom: none;
+  white-space: nowrap;
+  transition: all 0.15s;
+  position: relative;
+  bottom: -1px;
+}
+
+.ptab:hover { color: var(--text); }
+.ptab.active {
+  background: var(--bg3);
+  border-color: var(--border);
+  color: var(--text);
+  border-bottom-color: var(--bg3);
+}
+
+.ptab-add {
+  padding: 7px 10px;
+  color: var(--text-faint);
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 0.15s;
+}
+.ptab-add:hover { color: var(--accent); }
+
+/* Chat area */
+.chat-area {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.chat-area::-webkit-scrollbar { width: 4px; }
+.chat-area::-webkit-scrollbar-track { background: transparent; }
+.chat-area::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+.chat-welcome {
+  padding: 24px 0;
+  text-align: center;
+  color: var(--text-faint);
+}
+
+.chat-welcome .welcome-icon { font-size: 36px; margin-bottom: 10px; }
+.chat-welcome h3 { font-size: 13px; color: var(--text-dim); margin-bottom: 6px; font-weight: 500; }
+.chat-welcome p { font-size: 12px; line-height: 1.6; }
+
+/* Quick prompts */
+.quick-prompts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.qprompt {
+  padding: 9px 14px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 12px;
+  color: var(--text-dim);
+  cursor: pointer;
+  text-align: left;
+  font-family: 'Noto Sans SC', sans-serif;
+  transition: all 0.15s;
+  line-height: 1.5;
+}
+.qprompt:hover { border-color: var(--accent); color: var(--text); background: var(--accent-glow); }
+
+/* Messages */
+.msg {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  animation: fadeUp 0.25s ease forwards;
+  opacity: 0;
+}
+
+.msg-user .msg-bubble {
+  align-self: flex-end;
+  background: var(--accent);
+  color: white;
+  border-radius: 12px 12px 3px 12px;
+  padding: 9px 14px;
+  font-size: 13px;
+  max-width: 90%;
+  line-height: 1.6;
+}
+
+.msg-ai .msg-bubble {
+  align-self: flex-start;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 3px 12px 12px 12px;
+  padding: 12px 14px;
+  font-size: 13px;
+  max-width: 100%;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+.msg-meta {
+  font-size: 10px;
+  color: var(--text-faint);
+  font-family: 'DM Mono', monospace;
+  padding: 0 4px;
+}
+.msg-user .msg-meta { text-align: right; }
+
+/* Copy btn */
+.msg-actions {
+  display: flex;
+  gap: 6px;
+  padding: 0 4px;
+}
+
+.copy-btn {
+  padding: 3px 10px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-faint);
+  font-size: 10px;
+  font-family: 'Noto Sans SC', sans-serif;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.copy-btn:hover { border-color: var(--accent2); color: var(--accent2); }
+.copy-btn.copied { border-color: var(--accent2); color: var(--accent2); }
+
+/* Typing indicator */
+.typing-indicator {
+  display: flex;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 3px 12px 12px 12px;
+  width: fit-content;
+}
+.typing-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--text-faint);
+  animation: typingBounce 1.2s infinite;
+}
+.typing-dot:nth-child(2) { animation-delay: 0.2s; }
+.typing-dot:nth-child(3) { animation-delay: 0.4s; }
+@keyframes typingBounce { 0%,80%,100%{transform:translateY(0)}40%{transform:translateY(-6px)} }
+
+/* Input area */
+.input-area {
+  flex-shrink: 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--bg2);
+}
+
+.input-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.chat-input {
+  flex: 1;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  color: var(--text);
+  font-size: 13px;
+  font-family: 'Noto Sans SC', sans-serif;
+  resize: none;
+  min-height: 40px;
+  max-height: 100px;
+  line-height: 1.5;
+  transition: border-color 0.2s;
+}
+.chat-input:focus { outline: none; border-color: var(--accent); }
+.chat-input::placeholder { color: var(--text-faint); }
+
+.send-btn {
+  width: 40px;
+  height: 40px;
+  background: var(--accent);
+  border: none;
+  border-radius: var(--radius);
+  color: white;
+  font-size: 16px;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.send-btn:hover:not(:disabled) { background: #2563eb; box-shadow: 0 0 15px rgba(59,130,246,0.4); }
+.send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.input-hint {
+  font-size: 10px;
+  color: var(--text-faint);
+  margin-top: 6px;
+  text-align: center;
+}
+
+/* ── SETTINGS MODAL ── */
+.modal-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.6);
+  z-index: 100;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
+}
+.modal-overlay.open { display: flex; }
+
+.modal {
+  background: var(--bg2);
+  border: 1px solid var(--border-bright);
+  border-radius: 12px;
+  width: 560px;
+  max-width: 95vw;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 28px;
+}
+
+.modal h2 {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.modal-section { margin-bottom: 22px; }
+
+.modal-section label {
+  display: block;
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+  letter-spacing: 0.5px;
+}
+
+.modal-section textarea, .modal-section input[type="text"] {
+  width: 100%;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 14px;
+  color: var(--text);
+  font-size: 12px;
+  font-family: 'Noto Sans SC', sans-serif;
+  line-height: 1.6;
+  resize: vertical;
+}
+.modal-section textarea:focus, .modal-section input:focus { outline: none; border-color: var(--accent); }
+
+.modal-section .hint {
+  font-size: 11px;
+  color: var(--text-faint);
+  margin-top: 4px;
+}
+
+.modal-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.btn-cancel {
+  padding: 8px 18px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-dim);
+  font-size: 13px;
+  font-family: 'Noto Sans SC', sans-serif;
+  cursor: pointer;
+}
+.btn-cancel:hover { border-color: var(--border-bright); }
+
+.btn-save {
+  padding: 8px 20px;
+  background: var(--accent);
+  border: none;
+  border-radius: 6px;
+  color: white;
+  font-size: 13px;
+  font-family: 'Noto Sans SC', sans-serif;
+  font-weight: 500;
+  cursor: pointer;
+}
+.btn-save:hover { background: #2563eb; }
+
+/* file info chip */
+.file-chip {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--bg4);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  font-size: 11px;
+  color: var(--text-dim);
+  margin: 0 16px 10px;
+}
+
+.file-chip.show { display: flex; }
+
+.file-chip .fc-name { color: var(--text); font-weight: 500; }
+.file-chip .fc-size { color: var(--text-faint); }
+
+.status-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--accent2);
+  flex-shrink: 0;
+}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="topbar-logo">
+    <span class="dot-r"></span>
+    <span class="dot-g"></span>
+    背调访谈分析
+  </div>
+  <div class="topbar-divider"></div>
+  <div class="api-row">
+    <div class="api-group">
+      <span class="api-label">讯飞 APPID</span>
+      <input class="api-input" id="xfAppId" type="text" placeholder="APPID">
+    </div>
+    <div class="api-group">
+      <span class="api-label">讯飞 SecretKey</span>
+      <input class="api-input" id="xfSecretKey" type="password" placeholder="SecretKey">
+    </div>
+    <div class="api-group">
+      <span class="api-label">DeepSeek Key</span>
+      <input class="api-input" id="dsKey" type="password" placeholder="sk-...">
+    </div>
+  </div>
+  <button class="settings-btn" onclick="openSettings()">⚙ 话术配置</button>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- LEFT: Transcription -->
+  <div class="left-panel">
+    <div class="panel-head">
+      <div class="panel-head-title">录音转录</div>
+      <span id="speakerLegend" style="display:none;font-size:11px;color:var(--text-dim);display:flex;gap:10px">
+        <span style="color:var(--speaker-a)">● 调查员</span>
+        <span style="color:var(--speaker-b)">● 被访者</span>
+      </span>
+    </div>
+
+    <div class="upload-area" id="uploadArea">
+      <input type="file" id="audioFile" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac" onchange="onFileSelect(event)">
+      <div class="upload-icon">🎙️</div>
+      <h3>点击上传电话录音文件</h3>
+      <p>支持 MP3 · WAV · M4A · AAC · FLAC</p>
+    </div>
+
+    <div class="file-chip" id="fileChip">
+      <span class="status-dot"></span>
+      <span class="fc-name" id="fcName"></span>
+      <span class="fc-size" id="fcSize"></span>
+    </div>
+
+    <div class="controls">
+      <button class="transcribe-btn" id="transcribeBtn" disabled onclick="startTranscribe()">开始转录</button>
+      <button class="edit-btn" onclick="toggleEdit()" id="editBtn" style="display:none">✏ 编辑文本</button>
+    </div>
+
+    <div class="transcript-loading" id="loadingDiv">
+      <div class="loading-tip">正在提交讯飞语音识别，请稍候…</div>
+      <div class="loading-bar-wrap"><div class="loading-bar"></div></div>
+      <div class="loading-tip" id="loadingStage" style="margin-top:4px;font-size:11px;color:var(--text-faint)"></div>
+    </div>
+
+    <div class="transcript-wrap" id="transcriptWrap">
+      <div class="transcript-empty" id="transcriptEmpty">
+        <span>🎧</span>
+        <p>上传录音后点击开始转录</p>
+      </div>
+      <div class="transcript-list" id="transcriptList" style="display:none"></div>
+      <textarea class="transcript-textarea" id="transcriptTextarea"></textarea>
+    </div>
+  </div>
+
+  <div class="divider-v"></div>
+
+  <!-- RIGHT: AI Q&A -->
+  <div class="right-panel">
+    <div class="prompt-tabs" id="promptTabs">
+      <!-- tabs injected by JS -->
+    </div>
+
+    <div class="chat-area" id="chatArea">
+      <div class="chat-welcome" id="chatWelcome">
+        <div class="welcome-icon">💬</div>
+        <h3>基于录音内容智能问答</h3>
+        <p>转录完成后，选择下方常用话术<br>或直接输入问题开始分析</p>
+        <div class="quick-prompts" id="quickPrompts"></div>
+      </div>
+    </div>
+
+    <div class="input-area">
+      <div class="input-row">
+        <textarea class="chat-input" id="chatInput" placeholder="输入问题，或选择上方话术…" rows="1"
+          onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+        <button class="send-btn" id="sendBtn" onclick="sendMessage()" disabled>↑</button>
+      </div>
+      <div class="input-hint">Enter 发送 · Shift+Enter 换行 · 转录完成后可提问</div>
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="modal-overlay" id="settingsModal">
+  <div class="modal">
+    <h2>⚙️ 话术配置</h2>
+
+    <div class="modal-section">
+      <label>AI 分析系统提示词（背景设定）</label>
+      <textarea id="systemPrompt" rows="5" placeholder="例如：你是一位专业的背景调查分析师，负责根据调查员与被访者的电话录音，提取关键信息……"></textarea>
+      <div class="hint">💡 此提示词会在每次问答时作为系统角色注入，定义 AI 的分析方向</div>
+    </div>
+
+    <div class="modal-section">
+      <label>快捷话术（每行一条，格式：【标签】问题内容）</label>
+      <textarea id="quickPromptsConfig" rows="10" placeholder="【工作成果】候选人在该岗位的主要工作成果是什么？
+【离职原因】候选人的真实离职原因是什么？
+【工作表现】候选人的整体工作表现和领导评价如何？
+【团队关系】候选人与同事和上级的关系如何？
+【薪资核实】录音中提到的薪资信息是否与候选人自述一致？
+【优缺点】候选人的主要优点和不足各是什么？"></textarea>
+      <div class="hint">💡 保存后自动显示在右侧快捷按钮区域</div>
+    </div>
+
+    <div class="modal-section">
+      <label>发言人A 标签名称</label>
+      <input type="text" id="speakerAName" value="调查员" placeholder="调查员">
+    </div>
+
+    <div class="modal-section">
+      <label>发言人B 标签名称</label>
+      <input type="text" id="speakerBName" value="被访者" placeholder="被访者">
+    </div>
+
+    <div class="modal-btns">
+      <button class="btn-cancel" onclick="closeSettings()">取消</button>
+      <button class="btn-save" onclick="saveSettings()">保存配置</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── STATE ──
+let transcriptData = []; // [{speaker, text, time}]
+let transcriptRaw = '';
+let editMode = false;
+let chatHistory = [];
+let currentTabIdx = 0;
+let audioFileObj = null;
+
+// ── DEFAULT CONFIG ──
+let config = {
+  systemPrompt: `你是一位专业的背景调查分析师。以下是调查员与被访者（候选人前同事/上级）的电话访谈录音转录文本。
+请根据录音内容，准确、客观地回答用户的问题。
+- 回答时请直接引用录音中的原话作为依据
+- 如录音中未提及相关信息，请明确说明"录音中未涉及此内容"
+- 保持专业、简洁、有据可查的表述风格`,
+
+  quickPrompts: [
+    { label: '工作成果', text: '候选人在该岗位的主要工作成果和贡献是什么？' },
+    { label: '离职原因', text: '候选人的真实离职原因是什么？' },
+    { label: '工作表现', text: '候选人的整体工作表现和领导评价如何？' },
+    { label: '团队关系', text: '候选人与同事和上级的关系如何？有无冲突或问题？' },
+    { label: '薪资核实', text: '录音中提到的薪资信息是否与候选人自述一致？' },
+    { label: '优缺点', text: '候选人的主要优点和不足各是什么？' },
+  ],
+
+  speakerAName: '调查员',
+  speakerBName: '被访者',
+};
+
+// ── INIT ──
+function init() {
+  renderTabs();
+  renderQuickPrompts();
+  updateSendBtn();
+  loadConfigFromStorage();
+}
+
+function loadConfigFromStorage() {
+  const saved = localStorage.getItem('bdtool_config');
+  if (saved) {
+    try {
+      config = { ...config, ...JSON.parse(saved) };
+      renderTabs();
+      renderQuickPrompts();
+    } catch(e) {}
+  }
+}
+
+// ── TABS (placeholder for future multi-candidate) ──
+function renderTabs() {
+  const tabs = document.getElementById('promptTabs');
+  tabs.innerHTML = `
+    <div class="ptab active">当前录音</div>
+    <span class="ptab-add" title="新增会话">＋</span>
+  `;
+}
+
+function renderQuickPrompts() {
+  const container = document.getElementById('quickPrompts');
+  container.innerHTML = config.quickPrompts.map((p, i) =>
+    `<button class="qprompt" onclick="useQuickPrompt(${i})">【${p.label}】${p.text}</button>`
+  ).join('');
+}
+
+// ── FILE SELECT ──
+function onFileSelect(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  audioFileObj = file;
+
+  const chip = document.getElementById('fileChip');
+  chip.classList.add('show');
+  document.getElementById('fcName').textContent = file.name;
+  document.getElementById('fcSize').textContent = formatSize(file.size);
+
+  const area = document.getElementById('uploadArea');
+  area.querySelector('h3').textContent = file.name;
+  area.querySelector('p').textContent = '点击重新选择文件';
+
+  document.getElementById('transcribeBtn').disabled = false;
+}
+
+function formatSize(bytes) {
+  if (bytes < 1024*1024) return (bytes/1024).toFixed(1) + ' KB';
+  return (bytes/(1024*1024)).toFixed(1) + ' MB';
+}
+
+// ── DRAG DROP ──
+const uploadArea = document.getElementById('uploadArea');
+uploadArea.addEventListener('dragover', e => { e.preventDefault(); uploadArea.classList.add('dragging'); });
+uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragging'));
+uploadArea.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadArea.classList.remove('dragging');
+  const file = e.dataTransfer.files[0];
+  if (file) {
+    audioFileObj = file;
+    document.getElementById('audioFile').files = e.dataTransfer.files;
+    onFileSelect({ target: { files: [file] } });
+  }
+});
+
+// ── TRANSCRIBE ──
+async function startTranscribe() {
+  const appId = document.getElementById('xfAppId').value.trim();
+  const secretKey = document.getElementById('xfSecretKey').value.trim();
+
+  if (!appId || !secretKey) {
+    alert('请先填写讯飞 APPID 和 SecretKey（顶部输入框）');
+    return;
+  }
+  if (!audioFileObj) {
+    alert('请先上传录音文件');
+    return;
+  }
+
+  document.getElementById('transcribeBtn').disabled = true;
+  document.getElementById('transcriptEmpty').style.display = 'none';
+  document.getElementById('transcriptList').style.display = 'none';
+  document.getElementById('loadingDiv').style.display = 'block';
+
+  setLoadingStage('正在上传音频文件…');
+
+  try {
+    // Step 1: Create task
+    const taskId = await xfCreateTask(appId, secretKey, audioFileObj);
+    setLoadingStage(`任务已创建，正在识别中… (ID: ${taskId.slice(0,8)}…)`);
+
+    // Step 2: Poll for result
+    const result = await xfPollResult(appId, secretKey, taskId);
+    setLoadingStage('识别完成，正在解析结果…');
+
+    // Step 3: Parse
+    transcriptData = parseXfResult(result);
+    transcriptRaw = transcriptData.map(u => `${getSpeakerName(u.speaker)}：${u.text}`).join('\n');
+
+    renderTranscript();
+    document.getElementById('loadingDiv').style.display = 'none';
+    document.getElementById('editBtn').style.display = 'block';
+    document.getElementById('speakerLegend').style.display = 'flex';
+    updateSendBtn();
+
+  } catch(e) {
+    document.getElementById('loadingDiv').style.display = 'none';
+    document.getElementById('transcriptEmpty').style.display = 'flex';
+    document.getElementById('transcriptEmpty').querySelector('p').textContent = '转录失败：' + e.message;
+    document.getElementById('transcribeBtn').disabled = false;
+    console.error(e);
+  }
+}
+
+function setLoadingStage(msg) {
+  document.getElementById('loadingStage').textContent = msg;
+}
+
+// ── 讯飞录音文件转写大模型 REST API ──
+// 文档：https://www.xfyun.cn/doc/asr/lfasr/API.html
+
+function xfBuildSigna(appId, secretKey, ts) {
+  // signa = base64( hmac-md5( appId + ts, secretKey ) )
+  const raw = md5Hmac(secretKey, appId + ts);
+  // raw 是二进制字符串，转 base64
+  return btoa(raw);
+}
+
+async function xfCreateTask(appId, secretKey, file) {
+  const cleanAppId = appId.replace(/[^\x20-\x7E]/g,'').trim();
+  const cleanKey   = secretKey.replace(/[^\x20-\x7E]/g,'').trim();
+
+  const ts     = String(Math.floor(Date.now() / 1000));
+  const signa  = xfBuildSigna(cleanAppId, cleanKey, ts);
+
+  // 读取文件为 base64
+  const fileBase64 = await fileToBase64(file);
+
+  const body = new URLSearchParams();
+  body.append('app_id',                cleanAppId);
+  body.append('signa',                 signa);
+  body.append('ts',                    ts);
+  body.append('file_name',             encodeURIComponent(file.name));
+  body.append('file_len',              String(file.size));
+  body.append('has_seperate_recognition', '1');  // 开启说话人分离
+  body.append('speaker_number',        '2');
+  body.append('content',               fileBase64);
+
+  setLoadingStage('正在上传音频到讯飞…');
+
+  const resp = await fetch('https://raasr.xfyun.cn/v2/api/upload', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body.toString()
+  });
+
+  const text = await resp.text();
+  let data;
+  try { data = JSON.parse(text); } catch(e) {
+    throw new Error('讯飞接口返回异常：' + text.slice(0, 100));
+  }
+
+  // code 可能是字符串 "000000" 或数字 0
+  if (data.code !== '000000' && data.code !== 0) {
+    throw new Error(`上传失败(${data.code})：${data.descInfo || data.message || '请检查 APPID/SecretKey 及服务是否开通'}`);
+  }
+
+  const orderId = data.content?.orderId;
+  if (!orderId) throw new Error('未获取到任务 ID，请检查账号权限');
+  return orderId;
+}
+
+async function xfPollResult(appId, secretKey, orderId) {
+  const cleanAppId = appId.replace(/[^\x20-\x7E]/g,'').trim();
+  const cleanKey   = secretKey.replace(/[^\x20-\x7E]/g,'').trim();
+  const maxRetries = 80; // 最多等 4 分钟
+
+  for (let i = 0; i < maxRetries; i++) {
+    await sleep(3000);
+
+    const ts    = String(Math.floor(Date.now() / 1000));
+    const signa = xfBuildSigna(cleanAppId, cleanKey, ts);
+
+    const body = new URLSearchParams();
+    body.append('app_id',  cleanAppId);
+    body.append('signa',   signa);
+    body.append('ts',      ts);
+    body.append('orderId', orderId);
+    body.append('resultType', 'transfer,predict');
+
+    const resp = await fetch('https://raasr.xfyun.cn/v2/api/getResult', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString()
+    });
+
+    const text = await resp.text();
+    let data;
+    try { data = JSON.parse(text); } catch(e) {
+      throw new Error('查询接口返回异常：' + text.slice(0,100));
+    }
+
+    if (data.code !== '000000' && data.code !== 0) {
+      throw new Error(`查询失败(${data.code})：${data.descInfo || ''}`);
+    }
+
+    const status = data.content?.orderInfo?.status;
+    const pct = Math.min(20 + i * 4, 95);
+    setLoadingStage(`识别中… ${pct}%（状态：${status}）`);
+
+    if (status === 4) return data;   // 完成
+    if (status === -1) throw new Error('讯飞任务处理失败，请检查音频文件是否损坏或格式不支持');
+  }
+  throw new Error('转录超时（超过4分钟），请重试或换更短的录音测试');
+}
+
+function parseXfResult(data) {
+  const utterances = [];
+  try {
+    const orderResult = data.content?.orderResult;
+    if (!orderResult) throw new Error('无结果数据');
+
+    const parsed = typeof orderResult === 'string' ? JSON.parse(orderResult) : orderResult;
+    const lattice = parsed.lattice2 || parsed.lattice || [];
+
+    lattice.forEach(item => {
+      try {
+        const j = item.json_1best;
+        const best = typeof j === 'string' ? JSON.parse(j) : j;
+        const st = best?.st;
+        if (!st) return;
+
+        // 说话人：rl 字段，0=说话人A，1=说话人B
+        const speaker = (st.rl === 1 || st.rl === '1') ? 'B' : 'A';
+        const startMs = parseInt(st.bg) || 0;
+
+        // 拼接文字
+        const words = st.rt?.[0]?.ws || [];
+        const text = words.map(w => (w.cw?.[0]?.w || '')).join('').trim();
+
+        if (text) {
+          utterances.push({ speaker, text, time: formatTime(startMs) });
+        }
+      } catch(e) { /* 跳过单条解析错误 */ }
+    });
+  } catch(e) {
+    console.error('parseXfResult error', e);
+  }
+
+  if (utterances.length === 0) {
+    return [{ speaker: 'A', text: '（自动解析结果为空，请点击"编辑文本"手动粘贴转录内容）', time: '00:00' }];
+  }
+  return utterances;
+}
+
+function formatTime(ms) {
+  const s = Math.floor(ms / 1000);
+  return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+}
+
+function getSpeakerName(sp) {
+  return sp === 'A' ? config.speakerAName : config.speakerBName;
+}
+
+// ── RENDER TRANSCRIPT ──
+function renderTranscript() {
+  const list = document.getElementById('transcriptList');
+  list.style.display = 'flex';
+  list.innerHTML = '';
+
+  transcriptData.forEach((u, i) => {
+    const div = document.createElement('div');
+    div.className = `utterance speaker-${u.speaker}`;
+    div.style.animationDelay = `${Math.min(i * 30, 600)}ms`;
+    div.innerHTML = `
+      <div class="speaker-tag">
+        <span class="speaker-name">${getSpeakerName(u.speaker)}</span>
+      </div>
+      <div class="utterance-text">${escHtml(u.text)}</div>
+      <div class="utterance-time">${u.time}</div>
+    `;
+    list.appendChild(div);
+  });
+}
+
+// ── EDIT MODE ──
+function toggleEdit() {
+  editMode = !editMode;
+  const btn = document.getElementById('editBtn');
+  const list = document.getElementById('transcriptList');
+  const ta = document.getElementById('transcriptTextarea');
+
+  if (editMode) {
+    btn.textContent = '✅ 完成编辑';
+    btn.style.borderColor = 'var(--accent2)';
+    btn.style.color = 'var(--accent2)';
+    list.style.display = 'none';
+    ta.style.display = 'block';
+    ta.value = transcriptRaw;
+    ta.focus();
+  } else {
+    btn.textContent = '✏ 编辑文本';
+    btn.style.borderColor = '';
+    btn.style.color = '';
+    transcriptRaw = ta.value;
+    // re-parse manual text
+    transcriptData = parseManualText(ta.value);
+    ta.style.display = 'none';
+    list.style.display = 'flex';
+    renderTranscript();
+  }
+}
+
+function parseManualText(text) {
+  const lines = text.split('\n').filter(l => l.trim());
+  return lines.map((line, i) => {
+    const m = line.match(/^(调查员|被访者|A|B|Speaker\s*[AB12])[:：]\s*(.+)/i);
+    if (m) {
+      const isA = /调查员|Speaker\s*[A1]/i.test(m[1]);
+      return { speaker: isA ? 'A' : 'B', text: m[2].trim(), time: '--:--' };
+    }
+    return { speaker: i % 2 === 0 ? 'A' : 'B', text: line.trim(), time: '--:--' };
+  });
+}
+
+// ── CHAT ──
+function useQuickPrompt(idx) {
+  const p = config.quickPrompts[idx];
+  document.getElementById('chatInput').value = p.text;
+  autoResize(document.getElementById('chatInput'));
+  sendMessage();
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 100) + 'px';
+  updateSendBtn();
+}
+
+function updateSendBtn() {
+  const hasTranscript = transcriptData.length > 0 || transcriptRaw.trim().length > 0;
+  const hasInput = document.getElementById('chatInput')?.value.trim().length > 0;
+  const sendBtn = document.getElementById('sendBtn');
+  if (sendBtn) sendBtn.disabled = !hasTranscript || !hasInput;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('chatInput').addEventListener('input', updateSendBtn);
+});
+
+async function sendMessage() {
+  const input = document.getElementById('chatInput');
+  const question = input.value.trim();
+  if (!question) return;
+
+  const dsKey = document.getElementById('dsKey').value.trim();
+  if (!dsKey) {
+    alert('请先填写 DeepSeek API Key');
+    return;
+  }
+
+  const hasTranscript = transcriptData.length > 0 || transcriptRaw.trim().length > 0;
+  if (!hasTranscript) {
+    alert('请先完成录音转录');
+    return;
+  }
+
+  // Hide welcome
+  document.getElementById('chatWelcome').style.display = 'none';
+
+  // Add user message
+  appendMsg('user', question);
+  input.value = '';
+  autoResize(input);
+  document.getElementById('sendBtn').disabled = true;
+
+  // Typing indicator
+  const typingId = 'typing_' + Date.now();
+  appendTyping(typingId);
+
+  try {
+    // Build transcript context
+    const transcript = transcriptData.length > 0
+      ? transcriptData.map(u => `${getSpeakerName(u.speaker)}：${u.text}`).join('\n')
+      : transcriptRaw;
+
+    chatHistory.push({ role: 'user', content: question });
+
+    const messages = [
+      {
+        role: 'user',
+        content: `【电话访谈录音转录文本】\n\n${transcript}\n\n---\n以上是本次背调访谈的完整录音转录。请基于以上内容回答后续问题。`
+      },
+      { role: 'assistant', content: '好的，我已仔细阅读本次访谈录音转录文本，请提问。' },
+      ...chatHistory
+    ];
+
+    const cleanDsKey = dsKey.replace(/[^\x20-\x7E]/g, '').trim();
+    const resp = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${cleanDsKey}`
+      },
+      body: JSON.stringify({
+        model: 'deepseek-chat',
+        messages: [
+          { role: 'system', content: config.systemPrompt },
+          ...messages
+        ],
+        temperature: 0.3,
+        max_tokens: 2000
+      })
+    });
+
+    removeTyping(typingId);
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.error?.message || `HTTP ${resp.status}`);
+    }
+
+    const data = await resp.json();
+    const answer = data.choices[0].message.content;
+    chatHistory.push({ role: 'assistant', content: answer });
+
+    appendMsg('ai', answer);
+
+  } catch(e) {
+    removeTyping(typingId);
+    appendMsg('ai', `❌ 请求失败：${e.message}`);
+  }
+
+  updateSendBtn();
+}
+
+function appendMsg(role, text) {
+  const area = document.getElementById('chatArea');
+  const div = document.createElement('div');
+  div.className = `msg msg-${role}`;
+
+  const time = new Date().toLocaleTimeString('zh-CN', { hour:'2-digit', minute:'2-digit' });
+
+  if (role === 'user') {
+    div.innerHTML = `
+      <div class="msg-bubble">${escHtml(text)}</div>
+      <div class="msg-meta">${time}</div>
+    `;
+  } else {
+    const id = 'msg_' + Date.now();
+    div.innerHTML = `
+      <div class="msg-bubble" id="${id}">${escHtml(text)}</div>
+      <div class="msg-actions">
+        <button class="copy-btn" onclick="copyMsg('${id}', this)">复制</button>
+      </div>
+      <div class="msg-meta">${time}</div>
+    `;
+  }
+
+  area.appendChild(div);
+  area.scrollTop = area.scrollHeight;
+}
+
+function appendTyping(id) {
+  const area = document.getElementById('chatArea');
+  const div = document.createElement('div');
+  div.id = id;
+  div.className = 'msg msg-ai';
+  div.innerHTML = `<div class="typing-indicator"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div>`;
+  area.appendChild(div);
+  area.scrollTop = area.scrollHeight;
+}
+
+function removeTyping(id) {
+  document.getElementById(id)?.remove();
+}
+
+function copyMsg(msgId, btn) {
+  const el = document.getElementById(msgId);
+  if (!el) return;
+  navigator.clipboard.writeText(el.textContent).then(() => {
+    btn.textContent = '✓ 已复制';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = '复制'; btn.classList.remove('copied'); }, 2000);
+  });
+}
+
+// ── SETTINGS ──
+function openSettings() {
+  document.getElementById('systemPrompt').value = config.systemPrompt;
+  document.getElementById('quickPromptsConfig').value = config.quickPrompts
+    .map(p => `【${p.label}】${p.text}`).join('\n');
+  document.getElementById('speakerAName').value = config.speakerAName;
+  document.getElementById('speakerBName').value = config.speakerBName;
+  document.getElementById('settingsModal').classList.add('open');
+}
+
+function closeSettings() {
+  document.getElementById('settingsModal').classList.remove('open');
+}
+
+function saveSettings() {
+  config.systemPrompt = document.getElementById('systemPrompt').value.trim();
+  config.speakerAName = document.getElementById('speakerAName').value.trim() || '调查员';
+  config.speakerBName = document.getElementById('speakerBName').value.trim() || '被访者';
+
+  const lines = document.getElementById('quickPromptsConfig').value.split('\n').filter(l => l.trim());
+  config.quickPrompts = lines.map(line => {
+    const m = line.match(/^【(.+?)】(.+)/);
+    if (m) return { label: m[1], text: m[2].trim() };
+    return { label: '问题', text: line.trim() };
+  }).filter(p => p.text);
+
+  localStorage.setItem('bdtool_config', JSON.stringify(config));
+  renderQuickPrompts();
+  if (transcriptData.length > 0) renderTranscript(); // re-render speaker names
+  closeSettings();
+}
+
+// Click outside to close modal
+document.getElementById('settingsModal').addEventListener('click', e => {
+  if (e.target === document.getElementById('settingsModal')) closeSettings();
+});
+
+// ── UTILS ──
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/\n/g,'<br>');
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function fileToBase64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(',')[1]);
+    r.onerror = () => rej(new Error('文件读取失败'));
+    r.readAsDataURL(file);
+  });
+}
+
+// Simple MD5 using SubtleCrypto / fallback
+async function hmacMd5(message, key) {
+  // 讯飞签名：使用 HMAC-MD5 via SubtleCrypto is not available for MD5
+  // We'll use a pure-JS MD5 implementation
+  return md5Hmac(key, message);
+}
+
+async function md5(str) {
+  return md5Pure(str);
+}
+
+// ── Pure JS MD5 (compact) ──
+function md5Pure(s) {
+  function safeAdd(x, y) { const l = (x&0xffff)+(y&0xffff); return ((((x>>>16)+(y>>>16)+(l>>>16))<<16)|(l&0xffff)); }
+  function bitRotateLeft(num, cnt) { return (num<<cnt)|(num>>>(32-cnt)); }
+  function md5cmn(q,a,b,x,s,t) { return safeAdd(bitRotateLeft(safeAdd(safeAdd(a,q),safeAdd(x,t)),s),b); }
+  function md5ff(a,b,c,d,x,s,t){return md5cmn((b&c)|((~b)&d),a,b,x,s,t);}
+  function md5gg(a,b,c,d,x,s,t){return md5cmn((b&d)|(c&(~d)),a,b,x,s,t);}
+  function md5hh(a,b,c,d,x,s,t){return md5cmn(b^c^d,a,b,x,s,t);}
+  function md5ii(a,b,c,d,x,s,t){return md5cmn(c^(b|(~d)),a,b,x,s,t);}
+  function strToU8(str) {
+    const arr=[]; for(let i=0;i<str.length;i++){const c=str.charCodeAt(i);if(c<128)arr.push(c);else if(c<2048)arr.push((c>>6)|192,(c&63)|128);else arr.push((c>>12)|224,((c>>6)&63)|128,(c&63)|128);}
+    return arr;
+  }
+  function u8ToWords(arr) {
+    const w=new Array(Math.ceil(arr.length/4)).fill(0);
+    for(let i=0;i<arr.length;i++)w[i>>>2]|=arr[i]<<((i%4)*8);
+    return w;
+  }
+  const bytes=strToU8(s);
+  const len=bytes.length;
+  bytes.push(0x80);
+  while(bytes.length%64!==56)bytes.push(0);
+  const lenBits=len*8;
+  bytes.push(lenBits&0xff,(lenBits>>>8)&0xff,(lenBits>>>16)&0xff,(lenBits>>>24)&0xff,0,0,0,0);
+  const M=u8ToWords(bytes);
+  let a=0x67452301,b=0xefcdab89,c=0x98badcfe,d=0x10325476;
+  for(let i=0;i<M.length;i+=16){
+    const A=a,B=b,C=c,D=d;
+    a=md5ff(a,b,c,d,M[i+0],7,-680876936);d=md5ff(d,a,b,c,M[i+1],12,-389564586);c=md5ff(c,d,a,b,M[i+2],17,606105819);b=md5ff(b,c,d,a,M[i+3],22,-1044525330);
+    a=md5ff(a,b,c,d,M[i+4],7,-176418897);d=md5ff(d,a,b,c,M[i+5],12,1200080426);c=md5ff(c,d,a,b,M[i+6],17,-1473231341);b=md5ff(b,c,d,a,M[i+7],22,-45705983);
+    a=md5ff(a,b,c,d,M[i+8],7,1770035416);d=md5ff(d,a,b,c,M[i+9],12,-1958414417);c=md5ff(c,d,a,b,M[i+10],17,-42063);b=md5ff(b,c,d,a,M[i+11],22,-1990404162);
+    a=md5ff(a,b,c,d,M[i+12],7,1804603682);d=md5ff(d,a,b,c,M[i+13],12,-40341101);c=md5ff(c,d,a,b,M[i+14],17,-1502002290);b=md5ff(b,c,d,a,M[i+15],22,1236535329);
+    a=md5gg(a,b,c,d,M[i+1],5,-165796510);d=md5gg(d,a,b,c,M[i+6],9,-1069501632);c=md5gg(c,d,a,b,M[i+11],14,643717713);b=md5gg(b,c,d,a,M[i+0],20,-373897302);
+    a=md5gg(a,b,c,d,M[i+5],5,-701558691);d=md5gg(d,a,b,c,M[i+10],9,38016083);c=md5gg(c,d,a,b,M[i+15],14,-660478335);b=md5gg(b,c,d,a,M[i+4],20,-405537848);
+    a=md5gg(a,b,c,d,M[i+9],5,568446438);d=md5gg(d,a,b,c,M[i+14],9,-1019803690);c=md5gg(c,d,a,b,M[i+3],14,-187363961);b=md5gg(b,c,d,a,M[i+8],20,1163531501);
+    a=md5gg(a,b,c,d,M[i+13],5,-1444681467);d=md5gg(d,a,b,c,M[i+2],9,-51403784);c=md5gg(c,d,a,b,M[i+7],14,1735328473);b=md5gg(b,c,d,a,M[i+12],20,-1926607734);
+    a=md5hh(a,b,c,d,M[i+5],4,-378558);d=md5hh(d,a,b,c,M[i+8],11,-2022574463);c=md5hh(c,d,a,b,M[i+11],16,1839030562);b=md5hh(b,c,d,a,M[i+14],23,-35309556);
+    a=md5hh(a,b,c,d,M[i+1],4,-1530992060);d=md5hh(d,a,b,c,M[i+4],11,1272893353);c=md5hh(c,d,a,b,M[i+7],16,-155497632);b=md5hh(b,c,d,a,M[i+10],23,-1094730640);
+    a=md5hh(a,b,c,d,M[i+13],4,681279174);d=md5hh(d,a,b,c,M[i+0],11,-358537222);c=md5hh(c,d,a,b,M[i+3],16,-722521979);b=md5hh(b,c,d,a,M[i+6],23,76029189);
+    a=md5hh(a,b,c,d,M[i+9],4,-640364487);d=md5hh(d,a,b,c,M[i+12],11,-421815835);c=md5hh(c,d,a,b,M[i+15],16,530742520);b=md5hh(b,c,d,a,M[i+2],23,-995338651);
+    a=md5ii(a,b,c,d,M[i+0],6,-198630844);d=md5ii(d,a,b,c,M[i+7],10,1126891415);c=md5ii(c,d,a,b,M[i+14],15,-1416354905);b=md5ii(b,c,d,a,M[i+5],21,-57434055);
+    a=md5ii(a,b,c,d,M[i+12],6,1700485571);d=md5ii(d,a,b,c,M[i+3],10,-1894986606);c=md5ii(c,d,a,b,M[i+10],15,-1051523);b=md5ii(b,c,d,a,M[i+1],21,-2054922799);
+    a=md5ii(a,b,c,d,M[i+8],6,1873313359);d=md5ii(d,a,b,c,M[i+15],10,-30611744);c=md5ii(c,d,a,b,M[i+6],15,-1560198380);b=md5ii(b,c,d,a,M[i+13],21,1309151649);
+    a=md5ii(a,b,c,d,M[i+4],6,-145523070);d=md5ii(d,a,b,c,M[i+11],10,-1120210379);c=md5ii(c,d,a,b,M[i+2],15,718787259);b=md5ii(b,c,d,a,M[i+9],21,-343485551);
+    a=safeAdd(a,A);b=safeAdd(b,B);c=safeAdd(c,C);d=safeAdd(d,D);
+  }
+  function wordToHex(w){let h='';for(let b=0;b<=24;b+=8)h+=('0'+((w>>b)&0xff).toString(16)).slice(-2);return h;}
+  return wordToHex(a)+wordToHex(b)+wordToHex(c)+wordToHex(d);
+}
+
+function md5Hmac(key, message) {
+  const blockSize = 64;
+  function strToBytes(s){const a=[];for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);if(c<128)a.push(c);else{a.push((c>>8)&0xff,c&0xff);}}return a;}
+  let keyBytes = strToBytes(key);
+  if(keyBytes.length > blockSize) keyBytes = md5Pure(key).match(/.{2}/g).map(h=>parseInt(h,16));
+  while(keyBytes.length < blockSize) keyBytes.push(0);
+  const ipad = keyBytes.map(b=>b^0x36);
+  const opad = keyBytes.map(b=>b^0x5c);
+  const iStr = String.fromCharCode(...ipad) + message;
+  const oStr = String.fromCharCode(...opad) + md5Pure(iStr).match(/.{2}/g).map(h=>String.fromCharCode(parseInt(h,16))).join('');
+  return md5Pure(oStr).match(/.{2}/g).map(h=>String.fromCharCode(parseInt(h,16))).join('');
+}
+
+// ── BOOT ──
+init();
+</script>
+</body>
+</html>
